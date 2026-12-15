@@ -19,3 +19,13 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Some third-party libs pin an older compileSdk than React Native's own deps require.
+// Raise them to the app's compileSdk (does not change targetSdk/runtime behaviour).
+subprojects { sub ->
+    def raise = {
+        def ext = sub.extensions.findByName("android")
+        if (ext != null && sub.name != "app") ext.compileSdkVersion rootProject.ext.compileSdkVersion
+    }
+    if (sub.state.executed) raise() else sub.afterEvaluate { raise() }
+}
