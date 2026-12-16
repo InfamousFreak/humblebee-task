@@ -34,6 +34,13 @@ export async function listApiaries(): Promise<(Apiary & {hive_count: number})[]>
   return r.rows as any;
 }
 
+export async function renameApiary(id: string, name: string): Promise<void> {
+  await getDb().transaction(async tx => {
+    await tx.execute('UPDATE apiaries SET name=?, updated_at=? WHERE id=?', [name, nowIso(), id]);
+    await enqueue(tx, {op: 'UPDATE', entity: 'apiary', entity_id: id, base_version: 0, payload: {name}});
+  });
+}
+
 // ---------- Hives ----------
 const rowToHive = (r: any): Hive => ({...r, pest_flags: parse<string[]>(r.pest_flags, [])});
 export async function listHives(apiaryId: string): Promise<Hive[]> {
@@ -77,6 +84,24 @@ export async function updateHive(id: string, patch: Partial<HiveFields>): Promis
   });
 }
 
+/** Soft delete: the hive disappears from lists; its inspections stay for the harvest record. */
+export async function deleteHive(id: string): Promise<void> {
+  const cur = await getHive(id);
+  if (!cur) throw new Error('hive not found');
+  await getDb().transaction(async tx => {
+    await tx.execute('UPDATE hives SET deleted=1, updated_at=? WHERE id=?', [nowIso(), id]);
+    await enqueue(tx, {op: 'DELETE', entity: 'hive', entity_id: id, base_version: cur.version, payload: {}});
+  });
+}
+
+export async function deleteApiary(id: string): Promise<void> {
+  if ((await listHives(id)).length) throw new Error('Delete or move its hives first');
+  await getDb().transaction(async tx => {
+    await tx.execute('UPDATE apiaries SET deleted=1, updated_at=? WHERE id=?', [nowIso(), id]);
+    await enqueue(tx, {op: 'DELETE', entity: 'apiary', entity_id: id, base_version: 0, payload: {}});
+  });
+}
+
 // ---------- Inspections ----------
 const rowToInsp = (r: any): Inspection => ({...r, pest_flags: parse(r.pest_flags, []), drone_ref: parse(r.drone_ref, null)});
 export async function saveInspection(i: Omit<Inspection, 'id' | 'sync_state' | 'brief_server'>, media: Omit<MediaItem,
@@ -101,8 +126,38 @@ export async function saveInspection(i: Omit<Inspection, 'id' | 'sync_state' | '
   return full;
 }
 export async function listInspections(hiveId: string): Promise<Inspection[]> {
-  const r = await getDb().execute('SELECT * FROM inspections WHERE hive_id=? ORDER BY captured_at DESC', [hiveId]);
+  const r = await getDb().execute('SELECT * FROM inspections WHERE hive_id=? AND deleted=0 ORDER BY captured_at DESC', [hiveId]);
   return r.rows.map(rowToInsp);
+}
+
+export async function getInspection(id: string): Promise<Inspection | null> {
+  const r = await getDb().execute('SELECT * FROM inspections WHERE id=?', [id]);
+  return r.rows[0] ? rowToInsp(r.rows[0]) : null;
+}
+
+export type InspectionFields = Pick<Inspection, 'notes' | 'queen_status' | 'frame_count' | 'brood_score' | 'pest_flags' |
+  'honey_kg_harvested' | 'drone_ref'>;
+
+/** Capture time, GPS and photos are evidence, so only the observations can be edited. */
+export async function updateInspection(id: string, f: InspectionFields, summary: string): Promise<void> {
+  const cur = await getInspection(id);
+  if (!cur) throw new Error('inspection not found');
+  await getDb().transaction(async tx => {
+    await tx.execute(
+      `UPDATE inspections SET notes=?,queen_status=?,frame_count=?,brood_score=?,pest_flags=?,honey_kg_harvested=?,
+        drone_ref=?,summary_local=?,brief_server=NULL,sync_state='PENDING' WHERE id=?`,
+      [f.notes, f.queen_status, f.frame_count, f.brood_score, J(f.pest_flags), f.honey_kg_harvested, J(f.drone_ref), summary, id]);
+    await enqueue(tx, {op: 'UPDATE', entity: 'inspection', entity_id: id, base_version: 0, payload: {hive_id: cur.hive_id, fields: f}});
+  });
+}
+
+export async function deleteInspection(id: string): Promise<void> {
+  const cur = await getInspection(id);
+  if (!cur) throw new Error('inspection not found');
+  await getDb().transaction(async tx => {
+    await tx.execute('UPDATE inspections SET deleted=1 WHERE id=?', [id]);
+    await enqueue(tx, {op: 'DELETE', entity: 'inspection', entity_id: id, base_version: 0, payload: {hive_id: cur.hive_id}});
+  });
 }
 
 // ---------- Movements ----------

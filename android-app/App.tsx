@@ -40,7 +40,7 @@ export default function App() {
       {r.name === 'home' && <Home go={go} tick={tick} />}
       {r.name === 'apiary' && <ApiaryScreen id={r.id} title={r.title} go={go} back={back} />}
       {r.name === 'hive' && <HiveScreen id={r.id} go={go} back={back} tick={tick} />}
-      {r.name === 'inspect' && <InspectionScreen hiveId={r.hiveId} apiaryId={r.apiaryId} back={back} onSaved={bump} />}
+      {r.name === 'inspect' && <InspectionScreen hiveId={r.hiveId} apiaryId={r.apiaryId} inspectionId={r.inspectionId} back={back} onSaved={bump} />}
       {r.name === 'move' && <MovementScreen back={back} onSaved={bump} />}
       {r.name === 'queue' && <QueueScreen back={back} tick={tick} />}
     </>

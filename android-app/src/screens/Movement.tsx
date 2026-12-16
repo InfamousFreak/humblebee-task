@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Alert, Text} from 'react-native';
-import {Btn, Chip, Field, H, Mute, Row, Screen} from './ui';
+import {Btn, Chip, Field, H, Mute, Row, Screen, notify, DroneFields, droneForm, toDroneRef} from './ui';
 import {PhotoPicker} from './PhotoPicker';
 import * as repo from '../db/repo';
 import {captureFix} from '../services/location';
@@ -17,6 +17,7 @@ export function MovementScreen({back, onSaved}: {back: () => void; onSaved: () =
   const [arrived, setArrived] = useState('');
   const [vehicle, setVehicle] = useState('');
   const [notes, setNotes] = useState('');
+  const [drone, setDrone] = useState(droneForm());
   const [photos, setPhotos] = useState<StagedPhoto[]>([]);
   const [dep, setDep] = useState<{lat: number; lng: number; at: string} | null>(null);
   const [arr, setArr] = useState<{lat: number; lng: number; at: string} | null>(null);
@@ -39,7 +40,8 @@ export function MovementScreen({back, onSaved}: {back: () => void; onSaved: () =
       source_apiary_id: src, target_apiary_id: dst, hive_ids: sel, expected_count: sel.length, arrived_count: arrivedN,
       dep_lat: num(dep?.lat), dep_lng: num(dep?.lng), dep_at: dep?.at ?? nowIso(),
       arr_lat: num(arr?.lat), arr_lng: num(arr?.lng), arr_at: arr?.at ?? null,
-      transit_notes: notes || null, vehicle: vehicle || null, drone_ref: null}, photos);
+      transit_notes: notes || null, vehicle: vehicle || null, drone_ref: toDroneRef(drone)}, photos);
+    notify(`${sel.length} hive(s) moved`);
     onSaved(); back();
   };
 
@@ -63,6 +65,7 @@ export function MovementScreen({back, onSaved}: {back: () => void; onSaved: () =
         <Text style={{color: '#dc2626', marginBottom: 8}}>Count mismatch: {sel.length - (parseInt(arrived, 10) || 0)} hive(s) unaccounted</Text> : null}
       <Field label="Vehicle" value={vehicle} onChangeText={setVehicle} />
       <Field label="Transit notes" multiline value={notes} onChangeText={setNotes} />
+      <DroneFields value={drone} onChange={setDrone} />
       <H>Photos</H>
       <PhotoPicker photos={photos} onChange={setPhotos} />
       <Mute>Hives move locally right away; the server reconciles on sync.</Mute>

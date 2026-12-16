@@ -1,6 +1,7 @@
 import RNFS from 'react-native-fs';
 import {CONFIG} from '../config';
 import * as repo from '../db/repo';
+import {newId} from '../utils/id';
 import type {OutboxRow} from '../db/types';
 
 let running: Promise<SyncReport> | null = null;
@@ -40,6 +41,15 @@ async function uploadMedia(parentType: string, parentId: string): Promise<boolea
   return true;
 }
 
+/** Stable per-install id: the server uses it to tell this phone's own edits from another phone's. */
+async function deviceId(): Promise<string> {
+  const path = `${RNFS.DocumentDirectoryPath}/device_id`;
+  if (await RNFS.exists(path)) return RNFS.readFile(path, 'utf8');
+  const id = newId();
+  await RNFS.writeFile(path, id, 'utf8');
+  return id;
+}
+
 function toWire(o: OutboxRow) {
   return {client_tx_id: o.client_tx_id, op: o.op, entity: o.entity, entity_id: o.entity_id,
     base_version: o.base_version, payload: o.payload, client_timestamp: o.client_timestamp,
@@ -55,7 +65,8 @@ async function runOnce(): Promise<SyncReport> {
     // 1) media first, per record
     const ready: OutboxRow[] = [];
     for (const o of rows) {
-      if (o.entity === 'inspection' || o.entity === 'movement') {
+      // photos travel with the record's creation only; later edits and deletes never re-upload
+      if (o.op === 'MOVE_HIVES' || (o.op === 'CREATE' && o.entity === 'inspection')) {
         await repo.setOutbox(o.client_tx_id, 'UPLOADING_MEDIA');
         await repo.setEntitySync(o.entity, o.entity_id, 'UPLOADING_MEDIA');
         const ok = await uploadMedia(o.entity, o.entity_id);
@@ -75,14 +86,15 @@ async function runOnce(): Promise<SyncReport> {
     try {
       const r = await fetchT(`${CONFIG.API_BASE_URL}/api/sync/batch`, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({device_id: CONFIG.DEVICE_ID, agent_id: CONFIG.AGENT_ID, operations: ready.map(toWire)}),
+        body: JSON.stringify({device_id: await deviceId(), agent_id: CONFIG.AGENT_ID, operations: ready.map(toWire)}),
       });
       if (!r.ok) throw new Error(`batch ${r.status}`);
       results = (await r.json()).results;
     } catch (e: any) {
       // Timeout / network drop: leave PENDING. Same client_tx_ids are replayed safely (server idempotent).
       for (const o of ready) {
-        await repo.setOutbox(o.client_tx_id, 'FAILED', String(e?.message ?? e));
+        // stays PENDING: being offline must never use up an item's retry attempts
+        await repo.setOutbox(o.client_tx_id, 'PENDING', String(e?.message ?? e));
         await repo.setEntitySync(o.entity, o.entity_id, 'PENDING');
       }
       rep.offline = true;
@@ -105,11 +117,11 @@ async function runOnce(): Promise<SyncReport> {
         await repo.setEntitySync(o.entity, o.entity_id, 'CONFLICT');
         rep.conflicts++;
       } else {
-        // 422: permanent, retrying cannot help -> park as FAILED at max attempts
+        // 422: park as FAILED, unless the server says a dependency has simply not arrived yet
         await repo.setOutbox(o.client_tx_id, 'FAILED', res.message ?? 'validation error', res);
         await repo.setEntitySync(o.entity, o.entity_id, 'FAILED');
         rep.failed++;
-        await repo.parkPermanent(o.client_tx_id, CONFIG.MAX_ATTEMPTS);
+        if (!res.retryable) await repo.parkPermanent(o.client_tx_id, CONFIG.MAX_ATTEMPTS);
       }
     }
   }

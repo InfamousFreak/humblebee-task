@@ -17,11 +17,13 @@ async function ensurePermission(): Promise<boolean> {
  */
 export async function captureFix(timeoutMs: number = CONFIG.GPS_TIMEOUT_MS): Promise<Fix | null> {
   if (!(await ensurePermission())) return null;
-  return new Promise(resolve => {
+  const attempt = (enableHighAccuracy: boolean, timeout: number) => new Promise<Fix | null>(resolve => {
     Geolocation.getCurrentPosition(
       p => resolve({lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy}),
       () => resolve(null),
-      {enableHighAccuracy: true, timeout: timeoutMs, maximumAge: CONFIG.GPS_MAX_AGE_MS},
+      {enableHighAccuracy, timeout, maximumAge: CONFIG.GPS_MAX_AGE_MS},
     );
   });
+  // Satellite GPS rarely locks indoors, so fall back to a coarser network fix. Accuracy is recorded with the fix.
+  return (await attempt(true, timeoutMs)) ?? attempt(false, timeoutMs);
 }

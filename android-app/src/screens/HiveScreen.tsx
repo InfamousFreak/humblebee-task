@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Text} from 'react-native';
-import {Btn, Card, Chip, Field, H, Mute, Row, Screen, Badge} from './ui';
+import {Alert, Text} from 'react-native';
+import {Btn, Card, Chip, Field, H, Mute, Row, Screen, Badge, notify} from './ui';
 import * as repo from '../db/repo';
 import {PEST_OPTIONS, type Hive, type Inspection, type QueenStatus} from '../db/types';
 
@@ -20,9 +20,19 @@ export function HiveScreen({id, go, back, tick}: {id: string; go: (r: any) => vo
   useEffect(() => { load(); }, [load, tick]);
   if (!hive) return null;
 
-  const save = async (patch: Parameters<typeof repo.updateHive>[1]) => { await repo.updateHive(id, patch); load(); };
+  const save = async (patch: Parameters<typeof repo.updateHive>[1]) => { await repo.updateHive(id, patch); notify('Saved on this phone'); load(); };
   const togglePest = (p: string) => save({pest_flags: hive.pest_flags.includes(p) ?
     hive.pest_flags.filter(x => x !== p) : [...hive.pest_flags, p]});
+
+  const remove = () => Alert.alert('Delete hive?', `${hive.label} will be removed. Its inspections are kept.`, [
+    {text: 'Cancel', style: 'cancel'},
+    {text: 'Delete', style: 'destructive', onPress: async () => { await repo.deleteHive(id); notify(`${hive.label} deleted`); back(); }},
+  ]);
+
+  const removeInspection = (inspectionId: string) => Alert.alert('Delete inspection?', 'Its harvest will no longer be counted.', [
+    {text: 'Cancel', style: 'cancel'},
+    {text: 'Delete', style: 'destructive', onPress: async () => { await repo.deleteInspection(inspectionId); notify('Inspection deleted'); load(); }},
+  ]);
 
   return (
     <Screen title={hive.label} onBack={back}>
@@ -46,8 +56,13 @@ export function HiveScreen({id, go, back, tick}: {id: string; go: (r: any) => vo
           <Mute>{new Date(i.captured_at).toLocaleString()}</Mute>
           <Text style={{marginTop: 4}}>{i.summary_local}</Text>
           {i.brief_server ? <Text style={{marginTop: 6, color: '#166534'}}>Server brief: {i.brief_server}</Text> : null}
+          <Row>
+            <Chip label="Edit" on={false} onPress={() => go({name: 'inspect', hiveId: id, apiaryId: i.apiary_id, inspectionId: i.id})} />
+            <Chip label="Delete" on={false} onPress={() => removeInspection(i.id)} />
+          </Row>
         </Card>
       ))}
+      <Btn kind="ghost" title="Delete hive" onPress={remove} />
     </Screen>
   );
 }

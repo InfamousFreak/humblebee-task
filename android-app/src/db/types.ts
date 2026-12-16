@@ -14,7 +14,7 @@ export interface Inspection {
   drone_ref: DroneRef | null; summary_local: string | null; brief_server: string | null;
   sync_state: SyncState; base_version: number;
 }
-export interface DroneRef {mission_id: string; captured_at: string; altitude_m?: number; gsd_cm?: number; ortho_url?: string}
+export interface DroneRef {mission_id: string; captured_at?: string; altitude_m?: number; gsd_cm?: number; ortho_url?: string}
 export interface Movement {
   id: string; source_apiary_id: string; target_apiary_id: string; hive_ids: string[];
   expected_count: number; arrived_count: number;
@@ -27,7 +27,7 @@ export interface MediaItem {
   size: number; sync_state: SyncState; remote_url: string | null; attempts: number; last_error: string | null;
 }
 export interface OutboxRow {
-  client_tx_id: string; op: 'CREATE' | 'UPDATE' | 'MOVE_HIVES'; entity: string; entity_id: string;
+  client_tx_id: string; op: 'CREATE' | 'UPDATE' | 'DELETE' | 'MOVE_HIVES'; entity: string; entity_id: string;
   base_version: number; payload: any; client_timestamp: string; lat: number | null; lng: number | null;
   sync_state: SyncState; attempts: number; last_error: string | null;
 }

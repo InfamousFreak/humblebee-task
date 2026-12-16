@@ -9,5 +9,4 @@ export const CONFIG = {
   BATCH_SIZE: 25, // ops per /api/sync/batch request
   MAX_ATTEMPTS: 8,
   AGENT_ID: 'agent-demo-1',
-  DEVICE_ID: 'device-demo-1',
 };

@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Text, View, Alert} from 'react-native';
-import {Btn, Card, Field, H, Mute, Screen} from './ui';
+import {Btn, Card, Field, H, Mute, Screen, notify} from './ui';
 import * as repo from '../db/repo';
 import {captureFix} from '../services/location';
 import {syncNow} from '../services/sync';
@@ -10,6 +10,7 @@ export function Home({go, tick}: {go: (r: any) => void; tick: number}) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     setApiaries(await repo.listApiaries());
@@ -18,10 +19,13 @@ export function Home({go, tick}: {go: (r: any) => void; tick: number}) {
   useEffect(() => { load(); }, [load, tick]);
 
   const add = async () => {
-    if (!name.trim()) return;
+    if (adding) return;
+    if (!name.trim()) return notify('Type an apiary name first');
+    setAdding(true);
     const fix = await captureFix(); // explicit user action -> single GPS fix
     await repo.createApiary(name.trim(), fix?.lat ?? null, fix?.lng ?? null);
-    setName(''); load();
+    notify(fix ? `${name.trim()} added` : `${name.trim()} added without GPS`);
+    setName(''); setAdding(false); load();
   };
   const sync = async () => {
     setBusy(true);
@@ -49,7 +53,7 @@ export function Home({go, tick}: {go: (r: any) => void; tick: number}) {
       ))}
       <View style={{marginTop: 8}}>
         <Field label="New apiary name" value={name} onChangeText={setName} placeholder="e.g. Mustard Field North" />
-        <Btn title="Add apiary (captures GPS)" onPress={add} />
+        <Btn title={adding ? 'Getting location…' : 'Add apiary (captures GPS)'} onPress={add} disabled={adding} />
       </View>
     </Screen>
   );

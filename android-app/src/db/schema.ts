@@ -39,4 +39,5 @@ export const MIGRATIONS: string[][] = [
       last_error TEXT, server_result TEXT, seq INTEGER)`,
     `CREATE INDEX idx_outbox_state ON sync_outbox(sync_state, seq)`,
   ],
+  [`ALTER TABLE inspections ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0`],
 ];
