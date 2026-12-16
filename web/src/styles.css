@@ -1,0 +1,55 @@
+:root {
+  --bg: #f4f6f3; --panel: #ffffff; --ink: #172019; --muted: #566159; --line: #d6ddd6;
+  --brand: #23402c; --honey: #e0a21b; --danger: #a3261b; --danger-bg: #fdecea; --warn-bg: #fff4d6;
+  color: var(--ink); background: var(--bg);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Devanagari", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: center; padding: 12px 24px; background: var(--brand); color: #fff; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+nav a { color: #dfe8e0; text-decoration: none; padding: 6px 12px; border-radius: 6px; }
+nav a:hover { background: #ffffff1f; }
+nav a[aria-current] { background: var(--honey); color: #241700; font-weight: 600; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 1.5rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 28px 0 6px; }
+.title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.count { font-size: .9rem; font-weight: 500; color: var(--muted); margin-left: 8px; }
+.meta, small { color: var(--muted); font-size: .85rem; }
+small { display: block; }
+button, select, input { font: inherit; color: inherit; padding: 7px 12px; border: 1px solid #aab4ab; border-radius: 6px; background: var(--panel); }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--brand); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary, button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+:focus-visible { outline: 3px solid var(--honey); outline-offset: 2px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); margin-top: 12px; display: block; overflow-x: auto; }
+thead, tbody, tfoot { display: table; width: 100%; min-width: 560px; table-layout: fixed; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+thead th { font-size: .82rem; color: var(--muted); font-weight: 600; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+tfoot th, tfoot td { font-weight: 700; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.card h2 { margin-top: 0; }
+.diff .server { background: #eef4ee; font-weight: 600; }
+.diff .incoming { background: var(--warn-bg); font-weight: 600; }
+.diff small { font-weight: 400; }
+.actions, .filters, .merge { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
+.filters label, .merge label { display: flex; flex-direction: column; font-size: .82rem; color: var(--muted); }
+.filters label > *, .merge label > * { color: var(--ink); font-size: 15px; }
+.filters .meta { align-self: center; }
+.notice { padding: 12px 16px; background: var(--panel); border: 1px dashed var(--line); border-radius: 8px; }
+.notice.error { background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger); }
+.gaps { margin-top: 16px; padding: 12px 16px; background: var(--warn-bg); border: 2px solid var(--honey); border-radius: 8px; }
+.gaps ul { margin: 6px 0 0; padding-left: 20px; }
+.prose { white-space: pre-line; margin-top: 12px; }
+.claims li { margin-bottom: 12px; }
+.cite, .flag { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 99px; margin: 4px 6px 0 0; background: #e8ede8; }
+.flag { background: var(--warn-bg); color: #6b4300; font-weight: 600; }
+.flag.IMPOSSIBLE_TRAVEL_SPEED, .flag.CLOCK_SKEW { background: var(--danger-bg); color: var(--danger); }
+.layers { display: flex; flex-wrap: wrap; gap: 6px 18px; border: 0; padding: 0; margin: 0 0 10px; }
+.layers legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.layers label { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; }
+.map { height: min(60vh, 540px); border-radius: 10px; border: 1px solid var(--line); isolation: isolate; }

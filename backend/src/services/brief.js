@@ -79,7 +79,7 @@ function templateClaims(ctx) {
     for (const p of polys) for (const a of p.alerts) {
       if (ctx.asOf - new Date(a.observed_at) > cfg.STALE_DAYS * DAY) continue;
       add(`Alert ${a.type} for polygon ${p.id} (${a.basis}: ${typeof a.value === 'number' ? a.value.toFixed(2) : JSON.stringify(a.value)}) observed ${day(a.observed_at)}.`,
-        `अलर्ट ${a.type}, क्षेत्र ${p.id} (${a.basis}), दिनांक ${day(a.observed_at)}।`, a.observation_ids.map(id => ({type: 'sat_obs', id, observed_at: iso(a.observed_at)})));
+        `अलर्ट ${a.type}, क्षेत्र ${p.id} (${a.basis}), दिनांक ${day(a.observed_at)}।`, a.observations.map(o => ({type: 'sat_obs', id: o.id, observed_at: o.acquired_at_utc})));
     }
   }
   const dg = freshness('DRONE', ctx.drones.map(d => d.captured_at), ctx.asOf);
@@ -127,7 +127,7 @@ async function generateBrief(params) {
   const base = templateClaims(ctx);
   const known = new Set([
     ...ctx.inspections.map(i => `inspection:${i._id}`), ...ctx.movements.map(m => `movement:${m._id}`), ...ctx.drones.map(d => `drone:${d._id}`),
-    ...(ctx.nearby ? ctx.nearby.polygons.flatMap(p => p.latest.map(o => `sat_obs:${o.id}`)) : []),
+    ...(ctx.nearby ? ctx.nearby.polygons.flatMap(p => [...p.latest, ...p.alerts.flatMap(a => a.observations)].map(o => `sat_obs:${o.id}`)) : []),
   ]);
   const {kept, dropped} = enforceGrounding(base.claims, known);
   let en = kept.map(c => c.text_en).join('\n'), hi = kept.map(c => c.text_hi).join('\n');

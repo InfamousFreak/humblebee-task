@@ -61,6 +61,9 @@ test('hive movement race: late inspection on old apiary is flagged MOVED_DURING_
   expect(r.body.results[0].flags).toContain('MOVED_DURING_SYNC');
   expect((await Inspection.findById(late.entity_id).lean()).flags).toContain('MOVED_DURING_SYNC');
 
+  const log = await api.get('/api/admin/anomalies?flag=MOVED_DURING_SYNC');
+  expect(log.body.map(x => x.record_id)).toEqual([late.entity_id]);
+
   // replay the move 3x: totals unchanged, hive in exactly one apiary
   for (let i = 0; i < 3; i++) await h.batch(api, 'agent-M', [move]);
   expect(await Movement.countDocuments()).toBe(1);
@@ -71,6 +74,9 @@ test('hive movement race: late inspection on old apiary is flagged MOVED_DURING_
   const again = await h.batch(api, 'agent-M', [h.op('MOVE_HIVES', 'movement', h.uuid(), {source_apiary_id: A, target_apiary_id: B,
     hive_ids: [hiveIds[0]], dep_at: h.iso(t + 1000), arrived_count: 1}, 0)]);
   expect(again.body.results[0].status).toBe(409);
+  const [c] = (await api.get('/api/admin/conflicts')).body;
+  const bad = await api.post(`/api/admin/conflicts/${c._id}/resolve`).send({action: 'ACCEPT_INCOMING'});
+  expect(bad.status).toBe(422);
 });
 
 test('movement count mismatch is recorded', async () => {

@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "jest --runInBand --forceExit"
+    "test": "jest --runInBand --forceExit",
+    "db": "node scripts/dev-db.js",
+    "seed": "node scripts/seed-demo.js"
   },
   "jest": {
     "testEnvironment": "node",

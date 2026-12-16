@@ -58,7 +58,9 @@ async function nearby(apiaryId, radiusKm = cfg.NEARBY_RADIUS_KM) {
     polygons: polys.map(p => ({id: p._id, crop: p.crop, geometry: p.geometry,
       distance_km: turf.distance(a.location.coordinates, p.centroid.coordinates),
       latest: (by[p._id] || []).slice(0, 4).map(o => ({id: o._id, sensor: o.sensor, acquired_at_utc: o.acquired_at.toISOString(), ndvi: o.ndvi, ndwi: o.ndwi, vv_db: o.vv_db, vh_db: o.vh_db})),
-      alerts: deriveAlerts(p._id, by[p._id] || [])})),
+      // every cited observation travels with its own acquisition date
+      alerts: deriveAlerts(p._id, by[p._id] || []).map(al => ({...al, observations: al.observation_ids.map(id => ({id,
+        acquired_at_utc: by[p._id].find(o => o._id === id).acquired_at.toISOString()}))}))})),
   };
 }
 

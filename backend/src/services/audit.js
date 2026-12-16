@@ -51,4 +51,9 @@ async function auditTelemetry({agent_id, record_type, record_id, client_timestam
   return flags;
 }
 
-module.exports = {auditTelemetry};
+/** Surface sync-level flags (MOVED_DURING_SYNC, COUNT_MISMATCH) in the same audit log. */
+async function addFlags(record_type, record_id, flags) {
+  if (flags.length) await Telemetry.updateOne({_id: `${record_type}:${record_id}`}, {$addToSet: {flags: {$each: flags}}});
+}
+
+module.exports = {auditTelemetry, addFlags};

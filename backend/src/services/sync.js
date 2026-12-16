@@ -2,7 +2,7 @@ const cfg = require('../config');
 const {Apiary, Hive, Inspection, Movement, ProcessedTx, Conflict, Media} = require('../models');
 const {parseTs, mapLimit} = require('./geo');
 const {ValidationError, validateHiveFields, validateInspection, validateMovement} = require('./validate');
-const {auditTelemetry} = require('./audit');
+const {auditTelemetry, addFlags} = require('./audit');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -152,6 +152,7 @@ async function createInspection(op, ctx, deps) {
 
   const audit = await auditTelemetry({agent_id: ctx.agent_id, record_type: 'inspection', record_id: op.entity_id,
     client_timestamp: captured, lat: p.lat, lng: p.lng, now: ctx.now()});
+  await addFlags('inspection', op.entity_id, flags);
   const insp = await Inspection.findById(op.entity_id).lean();
   const brief = deps && deps.briefFor ? await deps.briefFor(insp) : undefined;
   if (brief) await Inspection.updateOne({_id: op.entity_id}, {$set: {brief}});
@@ -194,6 +195,7 @@ async function moveHives(op, ctx) {
   }}, {upsert: true});
   const audit = await auditTelemetry({agent_id: ctx.agent_id, record_type: 'movement', record_id: op.entity_id,
     client_timestamp: depAt, lat: p.dep_lat, lng: p.dep_lng, now: ctx.now()});
+  await addFlags('movement', op.entity_id, flags);
   return ok({moved: moved.length, skipped_hive_ids: skipped, flags: [...flags, ...audit]});
 }
 

@@ -58,7 +58,8 @@ test('(e) fresh data is cited with record id + observation date and clears the g
   const c = r.body.claims.find(x => x.sources[0].type === 'sat_obs');
   expect(c.sources[0]).toMatchObject({id: expect.stringMatching(/^o[01]$/)});
   expect(c.text_en).toMatch(/2026-06-1\d|2026-06-18/);
-  expect(r.body.claims.some(x => /BLOOM_LIKELY/.test(x.text_en))).toBe(true);
+  const bloom = r.body.claims.find(x => /BLOOM_LIKELY/.test(x.text_en));
+  expect(Object.fromEntries(bloom.sources.map(s => [s.id, s.observed_at.slice(0, 10)]))).toEqual({o1: h.iso(NOW - 2 * 86400e3).slice(0, 10), o0: h.iso(NOW - 9 * 86400e3).slice(0, 10)});
 });
 
 test('(e) ungrounded claims are dropped by the guardrail', () => {

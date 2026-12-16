@@ -30,6 +30,9 @@ router.post('/conflicts/:id/resolve', async (req, res, next) => {
   try {
     const {action, merged} = req.body || {};
     if (!['KEEP_SERVER', 'ACCEPT_INCOMING', 'CUSTOM_MERGE'].includes(action)) return res.status(422).json({error: 'invalid action'});
+    const pending = await Conflict.findById(req.params.id).lean();
+    // A rejected movement has nothing to write back: the hives already left the source apiary.
+    if (pending && pending.entity !== 'hive' && action !== 'KEEP_SERVER') return res.status(422).json({error: 'only KEEP_SERVER applies to this conflict'});
     // Atomic claim: only one admin action can ever win a conflict.
     const c = await Conflict.findOneAndUpdate({_id: req.params.id, status: 'OPEN'}, {$set: {status: 'RESOLVING'}}, {returnDocument: 'after'}).lean();
     if (!c) return res.status(409).json({error: 'conflict already resolved or not found'});
