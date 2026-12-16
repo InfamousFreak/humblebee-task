@@ -79,3 +79,12 @@ test('movement count mismatch is recorded', async () => {
     hive_ids: hiveIds, dep_at: new Date().toISOString(), arrived_count: 2}, 0)]);
   expect(r.body.results[0].flags).toContain('COUNT_MISMATCH');
 });
+
+test('apiary created without GPS saves cleanly (no empty geometry)', async () => {
+  const A = h.uuid();
+  const r = await h.batch(api, 'a', [h.op('CREATE', 'apiary', A, {name: 'no gps'})]);
+  expect(r.body.results[0].status).toBe(200);
+  const [a] = (await api.get('/api/admin/apiaries')).body;
+  expect(a.location).toBeUndefined();
+  expect(a.boundary).toBeUndefined();
+});

@@ -13,7 +13,9 @@ async function start() {
   const dbPath = path.join(__dirname, '..', '.mongo-data', crypto.randomUUID());
   fs.mkdirSync(dbPath, {recursive: true});
   mongod = await MongoMemoryServer.create({instance: {dbPath, storageEngine: 'wiredTiger'}});
-  await mongoose.connect(mongod.getUri());
+  // The driver loads `os` with a dynamic import(), which Jest's sandbox rejects (leaving an empty
+  // handshake that newer mongod versions refuse). Hand it the module directly.
+  await mongoose.connect(mongod.getUri(), {runtimeAdapters: {os: require('os')}});
   const models = require('../src/models');
   await Promise.all(Object.values(models).map(m => m.init()));
   return request(require('../src/app').createApp());

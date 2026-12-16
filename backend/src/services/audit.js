@@ -29,7 +29,7 @@ async function auditTelemetry({agent_id, record_type, record_id, client_timestam
   const log = await Telemetry.findOneAndUpdate(
     {_id: `${record_type}:${record_id}`},
     {$setOnInsert: {agent_id, record_type, record_id, client_timestamp, received_at: now, lat: hasGps ? lat : undefined, lng: hasGps ? lng : undefined, flags: []}},
-    {upsert: true, new: true, setDefaultsOnInsert: true}).lean();
+    {upsert: true, returnDocument: 'after', setDefaultsOnInsert: true}).lean();
 
   const flags = [];
   if (client_timestamp.getTime() - now.getTime() > cfg.CLOCK_SKEW_TOLERANCE_MS) {

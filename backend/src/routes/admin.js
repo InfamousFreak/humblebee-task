@@ -20,7 +20,7 @@ async function applyToHive(hiveId, values, agent) {
     if (!h) throw Object.assign(new Error('hive not found'), {status: 404});
     const nv = h.version + 1, $set = {...values, updated_at: new Date()};
     for (const f of Object.keys(values)) $set[`field_meta.${f}`] = {v: nv, agent_id: agent, at: new Date()};
-    const u = await Hive.findOneAndUpdate({_id: hiveId, version: h.version}, {$set, $inc: {version: 1}}, {new: true}).lean(); // atomic version guard
+    const u = await Hive.findOneAndUpdate({_id: hiveId, version: h.version}, {$set, $inc: {version: 1}}, {returnDocument: 'after'}).lean(); // atomic version guard
     if (u) return u;
   }
   throw Object.assign(new Error('contention, retry'), {status: 409});
@@ -31,7 +31,7 @@ router.post('/conflicts/:id/resolve', async (req, res, next) => {
     const {action, merged} = req.body || {};
     if (!['KEEP_SERVER', 'ACCEPT_INCOMING', 'CUSTOM_MERGE'].includes(action)) return res.status(422).json({error: 'invalid action'});
     // Atomic claim: only one admin action can ever win a conflict.
-    const c = await Conflict.findOneAndUpdate({_id: req.params.id, status: 'OPEN'}, {$set: {status: 'RESOLVING'}}, {new: true}).lean();
+    const c = await Conflict.findOneAndUpdate({_id: req.params.id, status: 'OPEN'}, {$set: {status: 'RESOLVING'}}, {returnDocument: 'after'}).lean();
     if (!c) return res.status(409).json({error: 'conflict already resolved or not found'});
     try {
       let hive = null;

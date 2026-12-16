@@ -3,8 +3,14 @@ const {Schema} = mongoose;
 const opts = {versionKey: false, minimize: false};
 const S = (def, o = {}) => new Schema({_id: String, ...def}, {...opts, ...o});
 
-const Point = {type: {type: String, enum: ['Point']}, coordinates: [Number]};
-const Poly = {type: {type: String, enum: ['Polygon']}, coordinates: [[[Number]]]};
+// Sub-schemas with no default: an absent geometry must stay absent. A plain nested object would be
+// auto-filled with {coordinates: []}, which is invalid GeoJSON and breaks the 2dsphere index.
+const geom = (kind, coordinates) => ({
+  type: new Schema({type: {type: String, enum: [kind], required: true}, coordinates}, {_id: false}),
+  default: undefined,
+});
+const Point = geom('Point', {type: [Number], required: true, default: undefined});
+const Poly = geom('Polygon', {type: [[[Number]]], required: true, default: undefined});
 
 const Apiary = S({
   name: String, location: Point, boundary: Poly, version: {type: Number, default: 1},

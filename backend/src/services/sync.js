@@ -121,7 +121,7 @@ async function updateHive(op, ctx) {
     const $set = {...set, updated_at: new Date()};
     for (const f of Object.keys(set)) $set[`field_meta.${f}`] = {v: nv, agent_id: ctx.agent_id, at: new Date()};
     const upd = await Hive.findOneAndUpdate({_id: op.entity_id, version: hive.version},
-      {$set, $inc: {version: 1}, $push: {applied_txs: {$each: [op.client_tx_id], $slice: -200}}}, {new: true}).lean();
+      {$set, $inc: {version: 1}, $push: {applied_txs: {$each: [op.client_tx_id], $slice: -200}}}, {returnDocument: 'after'}).lean();
     if (upd) return ok({version: upd.version, merged_fields: Object.keys(set)});
   }
   return conflict('too much contention, retry', {code: 'CONTENTION'});
@@ -174,7 +174,7 @@ async function moveHives(op, ctx) {
   for (const hid of p.hive_ids) {
     const upd = await Hive.findOneAndUpdate({_id: hid, apiary_id: p.source_apiary_id}, {
       $set: {apiary_id: p.target_apiary_id, updated_at: new Date(), 'field_meta.apiary_id': {v: 0, agent_id: ctx.agent_id, at: new Date()}},
-      $inc: {version: 1}}, {new: true}).lean();
+      $inc: {version: 1}}, {returnDocument: 'after'}).lean();
     (upd ? moved : skipped).push(hid);
   }
   if (!moved.length) {
