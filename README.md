@@ -47,4 +47,11 @@ npm run android
 
 ## Known limitations
 - The API and admin portal have **no authentication**. Do not expose them to a public network.
-- With an LLM key set, the generated summary text is not itself checked claim by claim; the cited claim list is.
+- LLM summary text is checked for citations, not for factual accuracy; the claim list is built directly from records.
+
+## Testing aids
+- **Photo upload failure:** start the API with `FAIL_MEDIA_UPLOAD=2` (in `backend/.env`). The 2nd photo upload after startup fails once; syncing again sends only the photos not yet uploaded. Clear it afterwards.
+- **Release APK:** `cd android-app/android && ./gradlew assembleRelease`. Release builds allow plain HTTP to `localhost` and `10.0.2.2` only (`app/src/main/res/xml/network_security_config.xml`); add a LAN IP there to test over Wi-Fi.
+
+## LLM brief
+Set `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) in `backend/.env`. LLM text is used only if every claim keeps its record ID and date; otherwise the template is shown. The check covers citations, not whether each sentence is accurate.

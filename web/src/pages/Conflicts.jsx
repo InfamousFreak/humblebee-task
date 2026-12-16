@@ -3,6 +3,7 @@ import {api, useApi, when, short} from '../api.js';
 import {Status} from '../ui.jsx';
 
 const show = v => (Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : String(v ?? '—'));
+const TITLE = {movement: 'Hive movement', hive_delete: 'Deleted or changed hive', apiary_delete: 'Apiary delete', apiary_edit: 'Apiary rename', inspection_edit: 'Inspection change'};
 const NUMERIC = ['frame_count', 'brood_score', 'honey_kg'];
 const toValue = (field, text) => {
   if (field === 'pest_flags') return text.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
@@ -31,7 +32,7 @@ function ConflictCard({c, hive, onDone}) {
 
   return (
     <article className="card">
-      <h2>{isHive ? hive?.label || `Hive ${short(c.entity_id)}` : `Hive movement ${short(c.entity_id)}`}</h2>
+      <h2>{isHive ? hive?.label || `Hive ${short(c.entity_id)}` : `${TITLE[c.entity] || c.entity} ${short(c.entity_id)}`}</h2>
       <p className="meta">
         Edit by <b>{c.agent_id}</b> made {when(c.client_timestamp)}, received {when(c.created_at)}, based on version {c.base_version}
         {c.server_version ? `; server is at version ${c.server_version}` : ''}.
