@@ -16,8 +16,8 @@ async function buildContext({apiary_id, from, to, as_of}) {
   const toD = to ? new Date(to) : asOf;
   const apiary = await Apiary.findById(apiary_id).lean();
   if (!apiary) return null;
-  const hives = await Hive.find({apiary_id}).lean();
-  const inspections = await Inspection.find({apiary_id, captured_at: {$gte: fromD, $lte: toD}}).sort({captured_at: 1}).lean();
+  const hives = await Hive.find({apiary_id, deleted: {$ne: true}}).lean();
+  const inspections = await Inspection.find({apiary_id, deleted: {$ne: true}, captured_at: {$gte: fromD, $lte: toD}}).sort({captured_at: 1}).lean();
   const movements = await Movement.find({$or: [{source_apiary_id: apiary_id}, {target_apiary_id: apiary_id}], dep_at: {$gte: fromD, $lte: toD}}).sort({dep_at: 1}).lean();
   let nearby = null;
   if (apiary.location) nearby = await sat.nearby(apiary_id);
@@ -105,23 +105,77 @@ function enforceGrounding(claims, known) {
   return {kept, dropped};
 }
 
-async function llmClaims(ctx, base) {
-  if (!cfg.ANTHROPIC_API_KEY) return null;
-  try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', headers: {'x-api-key': cfg.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
-      body: JSON.stringify({model: cfg.ANTHROPIC_MODEL, max_tokens: 1500, system:
-        'You write beekeeping shift briefs. Use ONLY the supplied claims. Reply with JSON {"summary_en":string,"summary_hi":string}. Never add crop, weather or pesticide facts not present. Keep record IDs and dates verbatim.',
-        messages: [{role: 'user', content: JSON.stringify({claims: base.claims, data_gaps: base.data_gaps})}]}),
-    });
-    const j = await r.json();
-    const t = j.content && j.content[0] && j.content[0].text;
-    const parsed = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-    return parsed.summary_en && parsed.summary_hi ? parsed : null;
-  } catch { return null; }
+const SYSTEM = 'You write beekeeping shift briefs. Use ONLY the supplied claims. Reply with JSON {"summary_en":string,"summary_hi":string} ' +
+  '(English and Hindi). Write one short plain-language sentence per claim that STATES ITS FACTS (hive condition, pests, honey, movement ' +
+  'counts, satellite or drone findings) and ends with a citation in the form [record ID, YYYY-MM-DD], copying the ID and date exactly ' +
+  'from that claim\'s sources. Never reply with only a list of IDs. Never add crop, weather or pesticide facts that are not in the claims.';
+
+// Free-tier models are often briefly overloaded (503) or rate limited (429): try the next one.
+const GEMINI_BACKUPS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+
+async function askGemini(user, ms) {
+  const deadline = Date.now() + ms;
+  let busy;
+  for (const model of [...new Set([cfg.GEMINI_MODEL, ...GEMINI_BACKUPS])]) {
+    const left = deadline - Date.now();
+    if (left <= 0) break;
+    // cap each attempt so one hung model cannot use up the whole budget
+    const signal = AbortSignal.timeout(Math.min(left, Math.ceil(ms * 0.6)));
+    try {
+      return {model, text: await callGemini(model, user, signal)};
+    } catch (e) {
+      if (e.status !== 503 && e.status !== 429 && e.name !== 'TimeoutError') throw e;
+      busy = e;
+    }
+  }
+  throw busy;
 }
 
-async function generateBrief(params) {
+async function callGemini(model, user, signal) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST', signal, headers: {'x-goog-api-key': cfg.GEMINI_API_KEY, 'content-type': 'application/json'},
+    body: JSON.stringify({systemInstruction: {parts: [{text: SYSTEM}]}, contents: [{role: 'user', parts: [{text: user}]}],
+      generationConfig: {responseMimeType: 'application/json', temperature: 0}}),
+  });
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(`Gemini ${r.status} (${model}): ${j.error && j.error.message}`), {status: r.status});
+  return j.candidates[0].content.parts.map(p => p.text || '').join('');
+}
+
+async function askClaude(user, ms) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', signal: AbortSignal.timeout(ms), headers: {'x-api-key': cfg.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+    body: JSON.stringify({model: cfg.ANTHROPIC_MODEL, max_tokens: 4000, system: SYSTEM, messages: [{role: 'user', content: user}]}),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${j.error && j.error.message}`);
+  return {model: cfg.ANTHROPIC_MODEL, text: j.content.map(c => c.text || '').join('')};
+}
+
+const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+/** The LLM text is accepted only if it keeps every claim's citation and introduces no unknown ID. */
+function keepsCitations(text, claims) {
+  const allowed = new Set(claims.flatMap(c => [...c.text_en.match(UUIDS) || [], ...c.sources.map(s => s.id)]));
+  return claims.every(c => c.sources.some(s => text.includes(s.id) && text.includes(s.observed_at.slice(0, 10)))) &&
+    (text.match(UUIDS) || []).every(id => allowed.has(id));
+}
+
+/** Returns null (template is used) when no key is set, the call fails, or the text loses its grounding. */
+async function llmSummary(base, ms) {
+  if (!(cfg.GEMINI_API_KEY || cfg.ANTHROPIC_API_KEY) || !base.claims.length) return null;
+  try {
+    const {model, text: t} = await (cfg.GEMINI_API_KEY ? askGemini : askClaude)(JSON.stringify(base), ms);
+    const out = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    if (typeof out.summary_en !== 'string' || typeof out.summary_hi !== 'string') throw new Error('missing summary fields');
+    if (!keepsCitations(out.summary_en, base.claims) || !keepsCitations(out.summary_hi, base.claims)) throw new Error('summary dropped or invented citations');
+    return {...out, model};
+  } catch (e) {
+    console.warn(`LLM brief not used, falling back to template: ${e.message}`);
+    return null;
+  }
+}
+
+async function generateBrief(params, {llmTimeoutMs = 30000} = {}) {
   const ctx = await buildContext(params);
   if (!ctx) return null;
   const base = templateClaims(ctx);
@@ -134,8 +188,8 @@ async function generateBrief(params) {
   if (!kept.length) { en = 'No recorded activity in this period.'; hi = 'इस अवधि में कोई दर्ज गतिविधि नहीं।'; }
   const gapsEn = base.data_gaps.map(g => g.message_en).join('\n'), gapsHi = base.data_gaps.map(g => g.message_hi).join('\n');
   let generator = 'template';
-  const llm = await llmClaims(ctx, {claims: kept, data_gaps: base.data_gaps});
-  if (llm) { en = llm.summary_en; hi = llm.summary_hi; generator = cfg.ANTHROPIC_MODEL; }
+  const llm = await llmSummary({claims: kept, data_gaps: base.data_gaps}, llmTimeoutMs);
+  if (llm) { en = llm.summary_en; hi = llm.summary_hi; generator = llm.model; }
   return {
     apiary_id: params.apiary_id, period: {from: iso(ctx.fromD), to: iso(ctx.toD)}, as_of: iso(ctx.asOf), generator,
     summary_en: [en, gapsEn].filter(Boolean).join('\n'), summary_hi: [hi, gapsHi].filter(Boolean).join('\n'),
@@ -145,7 +199,7 @@ async function generateBrief(params) {
 
 /** Short brief attached to a freshly-synced inspection. */
 async function inspectionBrief(insp) {
-  const b = await generateBrief({apiary_id: insp.apiary_id, from: new Date(insp.captured_at.getTime() - 1000), to: new Date(insp.captured_at.getTime() + 1000), as_of: insp.captured_at});
+  const b = await generateBrief({apiary_id: insp.apiary_id, from: new Date(insp.captured_at.getTime() - 1000), to: new Date(insp.captured_at.getTime() + 1000), as_of: insp.captured_at}, {llmTimeoutMs: 8000}); // the phone is waiting on this sync
   if (!b) return undefined;
   return {text_en: b.summary_en, text_hi: b.summary_hi, data_gaps: b.data_gaps, claim_count: b.claims.length};
 }

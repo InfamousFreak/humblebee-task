@@ -96,3 +96,26 @@ test('nearby query respects radius; drone overlap is computed spatially', async 
   expect(d.body.overlaps.map(o => o.kind).sort()).toEqual(['APIARY', 'FLOWERING_CROP']);
   expect(d.body.forage_overlap).toBe(true);
 });
+
+test('LLM text is used only when it keeps every citation', async () => {
+  const cfg = require('../src/config');
+  const {A, inspId} = await setup();
+  const date = h.iso(NOW - 86400e3).slice(0, 10);
+  const reply = summary => ({ok: true, json: async () => ({candidates: [{content: {parts: [{text: JSON.stringify({summary_en: summary, summary_hi: summary})}]}}]})});
+  const spy = jest.spyOn(global, 'fetch');
+  cfg.GEMINI_API_KEY = 'test-key';
+  try {
+    spy.mockResolvedValue(reply(`Inspection ${inspId} on ${date}: fine.`));
+    const good = await brief(A);
+    expect(good.body.generator).toBe(cfg.GEMINI_MODEL);
+    expect(good.body.summary_en).toMatch(/fine/);
+    expect(good.body.summary_en).toMatch(/missing/i); // data gaps are still appended
+    spy.mockResolvedValue(reply('Mustard is flowering nearby.'));
+    const bad = await brief(A);
+    expect(bad.body.generator).toBe('template');
+    expect(bad.body.summary_en).not.toMatch(/flowering nearby/);
+  } finally {
+    cfg.GEMINI_API_KEY = '';
+    spy.mockRestore();
+  }
+});

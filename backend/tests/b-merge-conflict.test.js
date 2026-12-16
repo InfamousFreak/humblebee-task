@@ -66,3 +66,16 @@ test('(b) custom merge writes the merged value and increments version', async ()
   const bad = await api.post(`/api/admin/conflicts/${cid}/resolve`).send({action: 'ACCEPT_INCOMING'});
   expect(bad.status).toBe(409);
 });
+
+test('one phone editing the same field twice offline is not a conflict', async () => {
+  const {hiveIds: [id]} = await h.seed(api);
+  const first = h.op('UPDATE', 'hive', id, {fields: {pest_flags: ['VARROA']}}, 1, h.iso(Date.now() - 2000));
+  const second = h.op('UPDATE', 'hive', id, {fields: {pest_flags: []}}, 1, h.iso(Date.now() - 1000));
+  const r = await h.batch(api, 'agent-A', [first, second]);
+  expect(r.body.results.map(x => x.status)).toEqual([200, 200]);
+  expect((await Hive.findById(id).lean()).pest_flags).toEqual([]);
+  expect(await Conflict.countDocuments()).toBe(0);
+  // another phone, still based on version 1, does conflict
+  const other = await h.batch(api, 'agent-B', [h.op('UPDATE', 'hive', id, {fields: {pest_flags: ['SHB']}}, 1)]);
+  expect(other.body.results[0].status).toBe(409);
+});

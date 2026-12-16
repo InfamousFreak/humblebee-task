@@ -4,6 +4,9 @@ const crypto = require('crypto');
 // Keep the mongod binary + data inside the project (avoids filling the system temp drive).
 process.env.MONGOMS_DOWNLOAD_DIR = process.env.MONGOMS_DOWNLOAD_DIR || path.join(__dirname, '..', '.mongo-cache');
 process.env.UPLOAD_DIR = path.join(__dirname, '..', '.mongo-data', 'uploads');
+// Tests never call a real LLM, whatever is in .env.
+process.env.GEMINI_API_KEY = '';
+process.env.ANTHROPIC_API_KEY = '';
 const {MongoMemoryServer} = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 const request = require('supertest');

@@ -14,7 +14,7 @@ const Poly = geom('Polygon', {type: [[[Number]]], required: true, default: undef
 
 const Apiary = S({
   name: String, location: Point, boundary: Poly, version: {type: Number, default: 1},
-  agent_id: String, created_at: {type: Date, default: Date.now},
+  agent_id: String, deleted: Boolean, edited_at: Date, created_at: {type: Date, default: Date.now},
 });
 Apiary.index({location: '2dsphere'});
 
@@ -22,7 +22,7 @@ Apiary.index({location: '2dsphere'});
 // disjoint concurrent edits auto-merge while same-field edits are detected as conflicts.
 const Hive = S({
   apiary_id: String, label: String, queen_status: String, frame_count: Number, brood_score: Number,
-  pest_flags: [String], honey_kg: Number, version: {type: Number, default: 1},
+  pest_flags: [String], honey_kg: Number, version: {type: Number, default: 1}, deleted: Boolean,
   field_meta: {type: Object, default: {}}, applied_txs: [String], agent_id: String,
   updated_at: {type: Date, default: Date.now},
 });
@@ -32,7 +32,7 @@ const Inspection = S({
   hive_id: String, apiary_id: String, agent_id: String, notes: String, queen_status: String,
   frame_count: Number, brood_score: Number, pest_flags: [String], honey_kg_harvested: {type: Number, default: 0},
   lat: Number, lng: Number, gps_accuracy: Number, captured_at: Date, received_at: Date,
-  media_ids: [String], drone_ref: Object, flags: [String], brief: Object,
+  media_ids: [String], drone_ref: Object, flags: [String], brief: Object, deleted: Boolean, edited_at: Date, version: {type: Number, default: 1},
 });
 Inspection.index({apiary_id: 1, captured_at: 1});
 
@@ -40,7 +40,7 @@ const Movement = S({
   agent_id: String, source_apiary_id: String, target_apiary_id: String, hive_ids: [String],
   moved_hive_ids: [String], skipped_hive_ids: [String], expected_count: Number, arrived_count: Number,
   dep_lat: Number, dep_lng: Number, dep_at: Date, arr_lat: Number, arr_lng: Number, arr_at: Date,
-  transit_notes: String, vehicle: String, media_ids: [String], flags: [String], received_at: Date,
+  transit_notes: String, vehicle: String, drone_ref: Object, media_ids: [String], flags: [String], received_at: Date,
 });
 
 // Idempotency ledger. _id = client_tx_id, so the unique index IS the dedupe mechanism.

@@ -3,12 +3,12 @@ const {Apiary, Hive, Inspection, Movement, Conflict, Telemetry, CropPolygon, Dro
 const {validateHiveFields} = require('../services/validate');
 
 router.get('/apiaries', async (req, res) => {
-  const apiaries = await Apiary.find().lean();
-  const counts = await Hive.aggregate([{$group: {_id: '$apiary_id', hives: {$sum: 1}}}]);
+  const apiaries = await Apiary.find({deleted: {$ne: true}}).lean();
+  const counts = await Hive.aggregate([{$match: {deleted: {$ne: true}}}, {$group: {_id: '$apiary_id', hives: {$sum: 1}}}]);
   const c = Object.fromEntries(counts.map(x => [x._id, x.hives]));
   res.json(apiaries.map(a => ({...a, hive_count: c[a._id] || 0}))); // derived, never stored
 });
-router.get('/hives', async (req, res) => res.json(await Hive.find(req.query.apiary_id ? {apiary_id: req.query.apiary_id} : {}).lean()));
+router.get('/hives', async (req, res) => res.json(await Hive.find({...(req.query.apiary_id && {apiary_id: req.query.apiary_id}), deleted: {$ne: true}}).lean()));
 
 // ---- conflicts
 router.get('/conflicts', async (req, res) => res.json(await Conflict.find({status: req.query.status || 'OPEN'}).sort({created_at: 1}).lean()));
@@ -62,6 +62,7 @@ router.get('/anomalies', async (req, res) => {
 router.get('/ledger/harvest', async (req, res) => {
   // Derived from per-inspection rows keyed by unique _id: replays/duplicates cannot change the totals.
   const rows = await Inspection.aggregate([
+    {$match: {deleted: {$ne: true}}},
     {$group: {_id: {apiary_id: '$apiary_id', agent_id: '$agent_id'}, total_honey_kg: {$sum: '$honey_kg_harvested'}, inspections: {$sum: 1},
       suspicious: {$sum: {$cond: [{$gt: [{$size: {$ifNull: ['$flags', []]}}, 0]}, 1, 0]}}}},
     {$sort: {'_id.apiary_id': 1, '_id.agent_id': 1}},
@@ -72,7 +73,7 @@ router.get('/ledger/harvest', async (req, res) => {
 
 // ---- map layers
 router.get('/map', async (req, res) => {
-  const [apiaries, movements, polygons, drones] = await Promise.all([Apiary.find().lean(), Movement.find().lean(), CropPolygon.find().lean(), Drone.find().lean()]);
+  const [apiaries, movements, polygons, drones] = await Promise.all([Apiary.find({deleted: {$ne: true}}).lean(), Movement.find().lean(), CropPolygon.find().lean(), Drone.find().lean()]);
   const loc = Object.fromEntries(apiaries.filter(a => a.location).map(a => [a._id, a.location.coordinates]));
   res.json({
     apiaries: apiaries.map(a => ({id: a._id, name: a.name, location: a.location})),

@@ -43,6 +43,16 @@ function validateInspection(p) {
   need(typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 500, 'honey_kg_harvested must be 0-500');
   validateGps(p.lat ?? null, p.lng ?? null);
   need(!p.media_ids || (Array.isArray(p.media_ids) && p.media_ids.length <= 3), 'max 3 media per record');
+  validateDroneRef(p.drone_ref);
+}
+
+/** Optional drone orthomosaic / flight reference attached to an inspection or movement. */
+function validateDroneRef(d) {
+  if (d == null) return;
+  need(typeof d === 'object' && typeof d.mission_id === 'string' && d.mission_id.trim(), 'drone_ref.mission_id required');
+  for (const k of ['altitude_m', 'gsd_cm']) if (d[k] != null) need(typeof d[k] === 'number' && d[k] > 0, `drone_ref.${k} must be > 0`);
+  if (d.captured_at != null) need(parseTs(d.captured_at), 'drone_ref.captured_at must include a timezone');
+  if (d.ortho_url != null) need(typeof d.ortho_url === 'string' && d.ortho_url.length <= 2000, 'invalid drone_ref.ortho_url');
 }
 
 function validateMovement(p) {
@@ -55,7 +65,22 @@ function validateMovement(p) {
   need(Number.isInteger(p.arrived_count) && p.arrived_count >= 0, 'arrived_count must be >= 0');
   validateGps(p.dep_lat ?? null, p.dep_lng ?? null);
   validateGps(p.arr_lat ?? null, p.arr_lng ?? null);
+  validateDroneRef(p.drone_ref);
   need(!p.media_ids || p.media_ids.length <= 3, 'max 3 media per record');
 }
 
-module.exports = {ValidationError, validateHiveFields, validateInspection, validateMovement, validateGps, QUEEN, PESTS};
+/** Closed GeoJSON Polygon rings with in-range [lng, lat] pairs. */
+const isPolygon = g => !!g && g.type === 'Polygon' && Array.isArray(g.coordinates) && g.coordinates.length > 0 &&
+  g.coordinates.every(r => Array.isArray(r) && r.length >= 4 && r.every(c => Array.isArray(c) && validLng(c[0]) && validLat(c[1])) &&
+    r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1]);
+
+/** Editable inspection fields. Capture time, GPS, hive and photos are evidence and cannot be changed. */
+function validateInspectionEdit(f) {
+  const allowed = ['notes', 'queen_status', 'frame_count', 'brood_score', 'pest_flags', 'honey_kg_harvested', 'drone_ref'];
+  need(f && typeof f === 'object' && Object.keys(f).length > 0, 'no fields to update');
+  for (const k of Object.keys(f)) need(allowed.includes(k), `unknown or immutable field: ${k}`);
+  // reuse the create rules on top of placeholder identifiers
+  validateInspection({hive_id: 'x', apiary_id: 'x', captured_at: '2000-01-01T00:00:00Z', ...f});
+}
+
+module.exports = {validateInspectionEdit, validateDroneRef, isPolygon, ValidationError, validateHiveFields, validateInspection, validateMovement, validateGps, QUEEN, PESTS};

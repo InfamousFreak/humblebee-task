@@ -18,6 +18,7 @@ function createApp() {
     if (err && err.code === 'VALIDATION_ERROR') return res.status(422).json({error: err.message});
     if (err && err.code === 'NOT_FOUND') return res.status(404).json({error: err.message});
     if (err && err.code === 'NO_LOCATION') return res.status(422).json({error: err.message});
+    if (err && err.status >= 400 && err.status < 500) return res.status(err.status).json({error: 'invalid request body'});
     console.error(err);
     res.status(500).json({error: 'internal error'});
   });

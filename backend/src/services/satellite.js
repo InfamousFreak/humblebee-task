@@ -2,13 +2,13 @@ const turf = require('@turf/turf');
 const cfg = require('../config');
 const {Apiary, CropPolygon, SatObs, Drone} = require('../models');
 const {parseTs} = require('./geo');
-const {ValidationError} = require('./validate');
+const {ValidationError, isPolygon} = require('./validate');
 
 /** Ingest polygons + observations. Timestamps need an explicit offset and are stored as UTC instants. */
 async function ingest({polygons = [], observations = []}) {
   const out = {polygons: 0, observations: 0, rejected: []};
   for (const p of polygons) {
-    if (!p.id || !p.geometry || p.geometry.type !== 'Polygon') { out.rejected.push({id: p.id, reason: 'polygon geometry required'}); continue; }
+    if (!p.id || !isPolygon(p.geometry)) { out.rejected.push({id: p.id, reason: 'polygon geometry required'}); continue; }
     const c = turf.centroid(p.geometry).geometry;
     await CropPolygon.updateOne({_id: p.id}, {$set: {crop: p.crop, geometry: p.geometry, centroid: c, flowering_hint: !!p.flowering_hint}}, {upsert: true});
     out.polygons++;
@@ -78,10 +78,10 @@ async function floweringZones() {
 async function ingestDrone(m) {
   const at = parseTs(m.captured_at);
   if (!m.id || !at) throw new ValidationError('id and captured_at (with timezone) required');
-  if (!m.bbox || m.bbox.type !== 'Polygon') throw new ValidationError('bbox must be a GeoJSON Polygon');
+  if (!isPolygon(m.bbox)) throw new ValidationError('bbox must be a closed GeoJSON Polygon');
   if (!(m.altitude_m > 0) || !(m.gsd_cm > 0)) throw new ValidationError('altitude_m and gsd_cm must be > 0');
   const overlaps = [];
-  const apiaries = await Apiary.find({$or: [{boundary: {$geoIntersects: {$geometry: m.bbox}}}, {location: {$geoWithin: {$geometry: m.bbox}}}]}).lean();
+  const apiaries = await Apiary.find({deleted: {$ne: true}, $or: [{boundary: {$geoIntersects: {$geometry: m.bbox}}}, {location: {$geoWithin: {$geometry: m.bbox}}}]}).lean();
   for (const a of apiaries) {
     // apiary footprint = its boundary, or a 100 m circle around its GPS point
     const shape = a.boundary || turf.circle(a.location.coordinates, 0.1, {units: 'kilometers'}).geometry;
